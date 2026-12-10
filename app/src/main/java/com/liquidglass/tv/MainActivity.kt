@@ -3,72 +3,56 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.content.pm.ResolveInfo
-import android.provider.Settings
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.*
 import android.widget.*
-import android.view.Gravity
-import android.view.View
+import android.provider.Settings
 
-class MainActivity: Activity() {
- private lateinit var body: LinearLayout
- private lateinit var nav: LinearLayout
- private var section="Home"
- private val providers=listOf("Netflix","Prime Video","Apple TV","Crunchyroll","YouTube","JioHotstar","ZEE5","Sony LIV","JioCinema")
- private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
- private fun glass(f:Boolean=false)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(if(f) 0xff829ab8.toInt() else 0xff384a62.toInt(),0xff192333.toInt())).apply{cornerRadius=dp(18).toFloat();setStroke(dp(if(f) 2 else 1),if(f) Color.WHITE else 0xff62748a.toInt())}
- private fun label(s:String,z:Float)=TextView(this).apply{text=s;textSize=z;setTextColor(Color.WHITE);gravity=Gravity.CENTER_VERTICAL}
- private fun card(s:String,h:Int,action:()->Unit)=LinearLayout(this).apply{
- orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isFocusable=true;isClickable=true;background=glass();minimumHeight=dp(h);setPadding(dp(8),dp(6),dp(8),dp(6))
- addView(label(s,16f).apply{gravity=Gravity.CENTER})
- setOnFocusChangeListener{v,f->v.background=glass(f);v.animate().scaleX(if(f)1.04f else 1f).scaleY(if(f)1.04f else 1f).setDuration(130).start()}
- setOnClickListener{action()}
+class MainActivity:Activity(){
+ private lateinit var root:FrameLayout
+ private lateinit var stage:FrameLayout
+ private lateinit var dock:LinearLayout
+ private var index=2
+ private var busy=false
+ private var page="Home"
+ private val titles=listOf("Spider-Man: Across the Spider-Verse","Oppenheimer","Dune: Part Two","Godzilla x Kong","Interstellar")
+ private val colors=listOf(0xff563a91.toInt(),0xffb24a22.toInt(),0xffd78028.toInt(),0xff95336d.toInt(),0xff26598c.toInt())
+ private val saved by lazy{getSharedPreferences("movies",0)}
+ private fun apps():List<ResolveInfo> = listOf(Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER).flatMap{packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it),0)}.filter{it.activityInfo.packageName!=packageName}.distinctBy{it.activityInfo.packageName}
+ private fun launch(a:ResolveInfo){try{startActivity(packageManager.getLeanbackLaunchIntentForPackage(a.activityInfo.packageName)?:packageManager.getLaunchIntentForPackage(a.activityInfo.packageName)?:Intent(Intent.ACTION_MAIN).setClassName(a.activityInfo.packageName,a.activityInfo.name))}catch(e:Exception){Toast.makeText(this,"Cannot open app",0).show()}}
+ private fun glass(c:Int=0xff394258.toInt(),f:Boolean=false)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(c,0xff141a30.toInt())).apply{cornerRadius=22f;setStroke(if(f)3 else 1,if(f)Color.WHITE else 0xff8290ad.toInt())}
+ private fun label(s:String,z:Float)=TextView(this).apply{text=s;textSize=z;setTextColor(Color.WHITE);gravity=Gravity.CENTER}
+ private fun button(s:String,action:()->Unit)=label(s,17f).apply{background=glass();isFocusable=true;isClickable=true;setOnClickListener{action()};setOnFocusChangeListener{v,f->v.background=glass(f=f);v.animate().scaleX(if(f)1.06f else 1f).scaleY(if(f)1.06f else 1f).setDuration(150).start()}}
+ private fun place(parent:FrameLayout,v:View,x:Float,y:Float,w:Float,h:Float){val sw=root.width;val sh=root.height;parent.addView(v,FrameLayout.LayoutParams((sw*w).toInt(),(sh*h).toInt()).apply{leftMargin=(sw*x).toInt();topMargin=(sh*y).toInt()})}
+ override fun onCreate(b:Bundle?){super.onCreate(b);window.decorView.systemUiVisibility=5894;root=FrameLayout(this);setContentView(root);root.post{render()}}
+ private fun render(){
+ root.removeAllViews();root.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff302042.toInt(),0xff10182e.toInt(),0xff204576.toInt()))
+ place(root,label("Liquid Glass TV",20f),.02f,.02f,.22f,.07f)
+ val nav=LinearLayout(this).apply{background=glass()}
+ for(n in listOf("Home","Discover","My List","Apps"))nav.addView(button(n){page=n;render()},LinearLayout.LayoutParams(0,-1,1f))
+ place(root,nav,.26f,.02f,.48f,.07f)
+ place(root,button("Search"){val e=EditText(this);android.app.AlertDialog.Builder(this).setTitle("Find movie").setView(e).setPositiveButton("Search"){_,_->val i=titles.indexOfFirst{it.contains(e.text.toString(),true)};if(i>=0){index=i;page="Discover";render()}}.setNegativeButton("Cancel",null).show()},.76f,.02f,.07f,.07f)
+ place(root,button("⚙"){startActivity(Intent(Settings.ACTION_SETTINGS))},.84f,.02f,.06f,.07f)
+ place(root,button("Profile"){android.app.AlertDialog.Builder(this).setTitle("Local profile").setMessage("Your watchlist is saved on this TV.").setPositiveButton("OK",null).show()},.91f,.02f,.07f,.07f)
+ stage=FrameLayout(this);place(root,stage,0f,0f,1f,1f)
+ if(page=="Home"||page=="Discover"){
+ place(stage,label("Movie\nDiscovery\n\nBuild your watchlist",22f),.02f,.22f,.16f,.34f)
+ for(offset in listOf(-2,2,-1,1,0)){
+ val i=(index+offset+titles.size)%titles.size
+ val center=offset==0
+ val v=label(titles[i],if(center)26f else 17f).apply{background=glass(colors[i]);rotationY=offset*-9f;elevation=if(center)18f else 3f;isFocusable=false}
+ place(stage,v,.38f+offset*.095f,if(center).12f else .20f,if(center).24f else .18f,if(center).52f else .39f)
  }
- private fun entries():List<ResolveInfo> = listOf(Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER).flatMap{packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it),0)}.filter{it.activityInfo.packageName!=packageName}.distinctBy{it.activityInfo.packageName}.sortedBy{it.loadLabel(packageManager).toString().lowercase()}
- private fun launch(a:ResolveInfo){
- val p=a.activityInfo.packageName
- try{startActivity(packageManager.getLeanbackLaunchIntentForPackage(p) ?: packageManager.getLaunchIntentForPackage(p) ?: Intent(Intent.ACTION_MAIN).setClassName(p,a.activityInfo.name))}
- catch(e:Exception){Toast.makeText(this,"Unable to open this app",Toast.LENGTH_SHORT).show()}
+ place(stage,button("♡ Like"){advance(true)},.18f,.68f,.20f,.09f)
+ place(stage,button("▶ Watch Now"){val q=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.google.com/search?q="+android.net.Uri.encode(titles[index]+" where to watch")));try{startActivity(q)}catch(e:Exception){Toast.makeText(this,"No browser available",0).show()}},.40f,.68f,.20f,.09f)
+ place(stage,button("✕ Not Interested"){advance(false)},.65f,.68f,.25f,.09f)
+ }else if(page=="My List"){val list=saved.getStringSet("liked",emptySet())?:emptySet();place(stage,label(if(list.isEmpty())"Your watchlist is empty" else list.joinToString("\n"),24f),.15f,.18f,.70f,.55f)}
+ else{val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};for(chunk in apps().chunked(6)){val row=LinearLayout(this@MainActivity);for(a in chunk)row.addView(button(a.loadLabel(packageManager).toString()){launch(a)},LinearLayout.LayoutParams(0,90,1f));grid.addView(row)};place(stage,ScrollView(this).apply{addView(grid)},.04f,.13f,.92f,.64f)}
+ dock=LinearLayout(this).apply{background=glass();gravity=Gravity.CENTER;setPadding(10,10,10,10)}
+ val all=apps();val names=listOf("Netflix","Prime Video","YouTube","Hotstar","Sony","ZEE5","Crunchyroll","Airtel","Apple TV")
+ for(n in names){val a=all.firstOrNull{it.loadLabel(packageManager).toString().contains(n,true)};val tile=button(n){if(a!=null)launch(a) else Toast.makeText(this,"Install "+n+" from Google Play",0).show()};if(a!=null){val icon=a.loadIcon(packageManager);icon.setBounds(0,0,42,42);tile.setCompoundDrawables(null,icon,null,null)};dock.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,4,4,4)})}
+ place(root,dock,.02f,.81f,.96f,.17f);nav.bringToFront();nav.getChildAt(0).requestFocus()
  }
- override fun onCreate(savedInstanceState:Bundle?){
- super.onCreate(savedInstanceState)
- window.decorView.systemUiVisibility=5894
- val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(12),dp(24),dp(12));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff314b69.toInt(),0xff182337.toInt(),0xff080d17.toInt()))}
- nav=LinearLayout(this).apply{gravity=Gravity.CENTER}
- for(n in listOf("Home","OTT","Apps","Settings","Profile")){nav.addView(card(n,42){show(n)},LinearLayout.LayoutParams(0,dp(46),1f).apply{setMargins(dp(4),dp(4),dp(4),dp(4))})}
- root.addView(nav)
- body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
- root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
- setContentView(root);show("Home");nav.getChildAt(0).requestFocus()
- }
- private fun grid(items:List<ResolveInfo>){
- val columns=if(resources.configuration.screenWidthDp>=900) 6 else 4
- for(chunk in items.chunked(columns)){
- val row=LinearLayout(this)
- for(a in chunk){
- val c=card(a.loadLabel(packageManager).toString(),90){launch(a)}
- c.addView(ImageView(this).apply{setImageDrawable(a.loadIcon(packageManager));scaleType=ImageView.ScaleType.FIT_CENTER},0,LinearLayout.LayoutParams(dp(48),dp(48)))
- row.addView(c,LinearLayout.LayoutParams(0,dp(96),1f).apply{setMargins(dp(5),dp(5),dp(5),dp(5))})
- }
- repeat(columns-chunk.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
- body.addView(row)
- }
- }
- private fun show(s:String){
- section=s;body.removeAllViews()
- val all=entries()
- val ott=all.filter{a->providers.any{a.loadLabel(packageManager).toString().contains(it,true)}}
- if(s=="Home"){
- body.addView(label("Liquid Glass TV",32f).apply{setTypeface(null,Typeface.BOLD)})
- body.addView(label("Your entertainment, together",18f))
- }
- when(s){
- "Home","OTT"->{body.addView(label("Streaming services",24f));grid(ott);if(ott.isEmpty())body.addView(label("No streaming apps detected. Install them from Google Play.",16f));if(s=="Home"){body.addView(label("Your apps",24f));grid(all)}}
- "Apps"->{body.addView(label("All installed apps",24f));grid(all)}
- "Settings"->body.addView(card("Device settings",70){startActivity(Intent(Settings.ACTION_SETTINGS))})
- "Profile"->body.addView(label("Local TV profile",26f))
- }
- }
- override fun onResume(){super.onResume();if(::body.isInitialized)show(section)}
+ private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()};stage.animate().translationX(if(like)-root.width*.25f else root.width*.25f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
 }
