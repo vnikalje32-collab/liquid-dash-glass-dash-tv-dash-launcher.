@@ -18,7 +18,10 @@ class MainActivity:Activity(){
  private var selectedCard:View?=null
  private var page="Home"
  private var actionFocus="Like"
- private val titles=listOf("Spider-Man: Across the Spider-Verse","Oppenheimer","Dune: Part Two","Godzilla x Kong","Interstellar")
+ private var titles=listOf("Spider-Man: Across the Spider-Verse","Oppenheimer","Dune: Part Two","Godzilla x Kong","Interstellar")
+ private val posters=mutableMapOf<String,String>()
+ private val ids=mutableMapOf<String,Int>()
+ private val executor=java.util.concurrent.Executors.newFixedThreadPool(3)
  private val colors=listOf(0xff563a91.toInt(),0xffb24a22.toInt(),0xffd78028.toInt(),0xff95336d.toInt(),0xff26598c.toInt())
  private val saved by lazy{getSharedPreferences("movies",0)}
  private fun apps():List<ResolveInfo> = listOf(Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER).flatMap{packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it),0)}.filter{it.activityInfo.packageName!=packageName}.distinctBy{it.activityInfo.packageName}
@@ -27,7 +30,7 @@ class MainActivity:Activity(){
  private fun label(s:String,z:Float)=TextView(this).apply{text=s;textSize=z;setTextColor(Color.WHITE);gravity=Gravity.CENTER}
  private fun button(s:String,action:()->Unit)=label(s,17f).apply{background=glass();isFocusable=true;isClickable=true;setOnClickListener{action()};setOnFocusChangeListener{v,f->v.background=glass(f=f);v.animate().scaleX(if(f)1.06f else 1f).scaleY(if(f)1.06f else 1f).setDuration(150).start()}}
  private fun place(parent:FrameLayout,v:View,x:Float,y:Float,w:Float,h:Float){val sw=root.width;val sh=root.height;parent.addView(v,FrameLayout.LayoutParams((sw*w).toInt(),(sh*h).toInt()).apply{leftMargin=(sw*x).toInt();topMargin=(sh*y).toInt()})}
- override fun onCreate(b:Bundle?){super.onCreate(b);window.decorView.systemUiVisibility=5894;root=FrameLayout(this);setContentView(root);root.post{render()}}
+ override fun onCreate(b:Bundle?){super.onCreate(b);window.decorView.systemUiVisibility=5894;root=FrameLayout(this);setContentView(root);root.post{render();if(saved.getString("tmdb_key","").orEmpty().isNotBlank())loadMovies()}}
  private fun render(){
  root.removeAllViews();root.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xff302042.toInt(),0xff10182e.toInt(),0xff204576.toInt()))
  place(root,label("Liquid Glass TV",20f),.02f,.02f,.22f,.07f)
@@ -36,7 +39,7 @@ class MainActivity:Activity(){
  for(n in listOf("Home","Discover","My List","Apps"))nav.addView(button(n){page=n;render()},LinearLayout.LayoutParams(0,-1,1f))
  place(root,nav,.26f,.02f,.48f,.07f)
  place(root,button("Search"){val e=EditText(this);android.app.AlertDialog.Builder(this).setTitle("Find movie").setView(e).setPositiveButton("Search"){_,_->val i=titles.indexOfFirst{it.contains(e.text.toString(),true)};if(i>=0){index=i;page="Discover";render()}}.setNegativeButton("Cancel",null).show()},.76f,.02f,.07f,.07f)
- place(root,button("⚙"){startActivity(Intent(Settings.ACTION_SETTINGS))},.84f,.02f,.06f,.07f)
+ place(root,button("⚙"){android.app.AlertDialog.Builder(this).setItems(arrayOf("TMDB API setup","Android settings","Default Home app")){_,i->when(i){0->apiSetup();1->startActivity(Intent(Settings.ACTION_SETTINGS));2->try{startActivity(Intent(Settings.ACTION_HOME_SETTINGS))}catch(e:Exception){Toast.makeText(this,"Home selection unavailable",0).show()}}}.show()},.84f,.02f,.06f,.07f)
  place(root,button("Profile"){android.app.AlertDialog.Builder(this).setTitle("Local profile").setMessage("Your watchlist is saved on this TV.").setPositiveButton("OK",null).show()},.91f,.02f,.07f,.07f)
  stage=FrameLayout(this);place(root,stage,0f,0f,1f,1f)
  if(page=="Home"||page=="Discover"){
@@ -44,7 +47,7 @@ class MainActivity:Activity(){
  for(offset in listOf(-2,2,-1,1,0)){
  val i=(index+offset+titles.size)%titles.size
  val center=offset==0
- val v=label(titles[i],if(center)26f else 17f).apply{background=glass(colors[i]);rotationY=offset*-9f;elevation=if(center)18f else 3f;isFocusable=false}
+ val v=FrameLayout(this).apply{background=glass();clipToOutline=true;rotationY=offset*-9f;elevation=if(center)18f else 3f;isFocusable=false};val poster=ImageView(this).apply{scaleType=ImageView.ScaleType.CENTER_CROP};v.addView(poster,FrameLayout.LayoutParams(-1,-1));val title=label(titles[i],if(center)20f else 14f);v.addView(title,FrameLayout.LayoutParams(-1,-1));posters[titles[i]]?.let{url->executor.execute{try{val bitmap=java.net.URL(url).openStream().use{android.graphics.BitmapFactory.decodeStream(it)};runOnUiThread{if(bitmap!=null){poster.setImageBitmap(bitmap);title.visibility=View.GONE}}}catch(e:Exception){}}}
  if(center)selectedCard=v
  place(stage,v,.38f+offset*.095f,if(center).12f else .20f,if(center).24f else .18f,if(center).52f else .39f)
  }
@@ -59,5 +62,7 @@ class MainActivity:Activity(){
  for(n in names){val a=all.firstOrNull{it.loadLabel(packageManager).toString().contains(n,true)||(n=="MX Player" && it.activityInfo.packageName.startsWith("com.mxtech"))};val tile=button(n){if(a!=null)launch(a) else Toast.makeText(this,"Install "+n+" from Google Play",0).show()};if(a!=null){val icon=a.loadIcon(packageManager);val size=(root.height*.085f).toInt();icon.setBounds(0,0,size,size);tile.text="";tile.contentDescription=n;tile.setCompoundDrawables(null,icon,null,null)};dock.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,4,4,4)})}
  place(root,dock,.02f,.81f,.96f,.17f);nav.bringToFront();if(page=="Home"||page=="Discover"){val target=(0 until stage.childCount).map{stage.getChildAt(it)}.filterIsInstance<TextView>().firstOrNull{it.text.toString().contains(if(actionFocus=="Skip")"Not Interested" else "♡ Like")};target?.requestFocus()}else nav.getChildAt(0).requestFocus()
  }
+ private fun apiSetup(){val e=EditText(this).apply{inputType=129;hint="TMDB v3 API key"};android.app.AlertDialog.Builder(this).setTitle("TMDB API setup").setView(e).setPositiveButton("Connect"){_,_->saved.edit().putString("tmdb_key",e.text.toString().trim()).apply();loadMovies()}.setNegativeButton("Cancel",null).show()}
+ private fun loadMovies(){val key=saved.getString("tmdb_key","").orEmpty();if(key.isBlank())return;executor.execute{try{val url=java.net.URL("https://api.themoviedb.org/3/trending/movie/week?api_key="+android.net.Uri.encode(key));val conn=url.openConnection().apply{connectTimeout=10000;readTimeout=10000};val arr=org.json.JSONObject(conn.getInputStream().bufferedReader().use{it.readText()}).getJSONArray("results");val names=mutableListOf<String>();val images=mutableMapOf<String,String>();val movieIds=mutableMapOf<String,Int>();for(i in 0 until arr.length()){val m=arr.getJSONObject(i);val name=m.optString("title");val poster=m.optString("poster_path");if(name.isNotBlank()&&poster.startsWith("/")){names.add(name);images[name]="https://image.tmdb.org/t/p/w500"+poster;movieIds[name]=m.getInt("id")}};runOnUiThread{if(names.size>=5){titles=names;posters.putAll(images);ids.putAll(movieIds);index=2;render()}else Toast.makeText(this,"Not enough movies returned",0).show()}}catch(e:Exception){runOnUiThread{Toast.makeText(this,"TMDB connection failed. Check key and network.",1).show()}}}}
  private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()}else{val s=(saved.getStringSet("skipped",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("skipped",s).apply()};(selectedCard?:stage).animate().translationX(if(like)-root.width*.55f else root.width*.55f).rotation(if(like)-12f else 12f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
 }
