@@ -15,6 +15,7 @@ class MainActivity:Activity(){
  private lateinit var dock:LinearLayout
  private var index=2
  private var busy=false
+ private var selectedCard:View?=null
  private var page="Home"
  private var actionFocus="Like"
  private val titles=listOf("Spider-Man: Across the Spider-Verse","Oppenheimer","Dune: Part Two","Godzilla x Kong","Interstellar")
@@ -44,6 +45,7 @@ class MainActivity:Activity(){
  val i=(index+offset+titles.size)%titles.size
  val center=offset==0
  val v=label(titles[i],if(center)26f else 17f).apply{background=glass(colors[i]);rotationY=offset*-9f;elevation=if(center)18f else 3f;isFocusable=false}
+ if(center)selectedCard=v
  place(stage,v,.38f+offset*.095f,if(center).12f else .20f,if(center).24f else .18f,if(center).52f else .39f)
  }
  place(stage,label(titles[index]+"  •  Movie Discovery",16f),.24f,.635f,.55f,.04f)
@@ -57,5 +59,5 @@ class MainActivity:Activity(){
  for(n in names){val a=all.firstOrNull{it.loadLabel(packageManager).toString().contains(n,true)};val tile=button(n){if(a!=null)launch(a) else Toast.makeText(this,"Install "+n+" from Google Play",0).show()};if(a!=null){val icon=a.loadIcon(packageManager);icon.setBounds(0,0,42,42);tile.setCompoundDrawables(null,icon,null,null)};dock.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,4,4,4)})}
  place(root,dock,.02f,.81f,.96f,.17f);nav.bringToFront();if(page=="Home"||page=="Discover"){val target=(0 until stage.childCount).map{stage.getChildAt(it)}.filterIsInstance<TextView>().firstOrNull{it.text.toString().contains(if(actionFocus=="Skip")"Not Interested" else "♡ Like")};target?.requestFocus()}else nav.getChildAt(0).requestFocus()
  }
- private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()}else{val s=(saved.getStringSet("skipped",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("skipped",s).apply()};stage.animate().translationX(if(like)-root.width*.25f else root.width*.25f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
+ private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()}else{val s=(saved.getStringSet("skipped",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("skipped",s).apply()};(selectedCard?:stage).animate().translationX(if(like)-root.width*.55f else root.width*.55f).rotation(if(like)-12f else 12f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
 }
