@@ -1,0 +1,28 @@
+name: TMDB Live Preflight
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify live movie catalog without logging credentials
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse
+          key = os.environ.get("TMDB_API_KEY", "")
+          if not key:
+              raise SystemExit("TMDB_API_KEY missing")
+          try:
+              url = "https://api.themoviedb.org/3/trending/movie/week?" + urllib.parse.urlencode({"api_key":key})
+              with urllib.request.urlopen(url, timeout=20) as response:
+                  data = json.load(response)
+              assert len(data.get("results", [])) >= 5
+              print("TMDB live catalog verified")
+          except Exception:
+              raise SystemExit("TMDB live catalog verification failed")
+          PY
