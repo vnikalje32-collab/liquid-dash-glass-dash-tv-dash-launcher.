@@ -16,6 +16,7 @@ class MainActivity:Activity(){
  private var index=2
  private var busy=false
  private var page="Home"
+ private var actionFocus="Like"
  private val titles=listOf("Spider-Man: Across the Spider-Verse","Oppenheimer","Dune: Part Two","Godzilla x Kong","Interstellar")
  private val colors=listOf(0xff563a91.toInt(),0xffb24a22.toInt(),0xffd78028.toInt(),0xff95336d.toInt(),0xff26598c.toInt())
  private val saved by lazy{getSharedPreferences("movies",0)}
@@ -44,15 +45,15 @@ class MainActivity:Activity(){
  val v=label(titles[i],if(center)26f else 17f).apply{background=glass(colors[i]);rotationY=offset*-9f;elevation=if(center)18f else 3f;isFocusable=false}
  place(stage,v,.38f+offset*.095f,if(center).12f else .20f,if(center).24f else .18f,if(center).52f else .39f)
  }
- place(stage,button("♡ Like"){advance(true)},.18f,.68f,.20f,.09f)
+ place(stage,button("♡ Like"){actionFocus="Like";advance(true)},.18f,.68f,.20f,.09f)
  place(stage,button("▶ Watch Now"){val q=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.google.com/search?q="+android.net.Uri.encode(titles[index]+" where to watch")));try{startActivity(q)}catch(e:Exception){Toast.makeText(this,"No browser available",0).show()}},.40f,.68f,.20f,.09f)
- place(stage,button("✕ Not Interested"){advance(false)},.65f,.68f,.25f,.09f)
+ place(stage,button("✕ Not Interested"){actionFocus="Skip";advance(false)},.65f,.68f,.25f,.09f)
  }else if(page=="My List"){val list=saved.getStringSet("liked",emptySet())?:emptySet();place(stage,label(if(list.isEmpty())"Your watchlist is empty" else list.joinToString("\n"),24f),.15f,.18f,.70f,.55f)}
  else{val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};for(chunk in apps().chunked(6)){val row=LinearLayout(this@MainActivity);for(a in chunk)row.addView(button(a.loadLabel(packageManager).toString()){launch(a)},LinearLayout.LayoutParams(0,90,1f));grid.addView(row)};place(stage,ScrollView(this).apply{addView(grid)},.04f,.13f,.92f,.64f)}
  dock=LinearLayout(this).apply{background=glass();gravity=Gravity.CENTER;setPadding(10,10,10,10)}
  val all=apps();val names=listOf("Netflix","Prime Video","YouTube","Hotstar","Sony","ZEE5","Crunchyroll","Airtel","Apple TV")
  for(n in names){val a=all.firstOrNull{it.loadLabel(packageManager).toString().contains(n,true)};val tile=button(n){if(a!=null)launch(a) else Toast.makeText(this,"Install "+n+" from Google Play",0).show()};if(a!=null){val icon=a.loadIcon(packageManager);icon.setBounds(0,0,42,42);tile.setCompoundDrawables(null,icon,null,null)};dock.addView(tile,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,4,4,4)})}
- place(root,dock,.02f,.81f,.96f,.17f);nav.bringToFront();nav.getChildAt(0).requestFocus()
+ place(root,dock,.02f,.81f,.96f,.17f);nav.bringToFront();if(page=="Home"||page=="Discover"){val target=(0 until stage.childCount).map{stage.getChildAt(it)}.filterIsInstance<TextView>().firstOrNull{it.text.toString().contains(if(actionFocus=="Skip")"Not Interested" else "♡ Like")};target?.requestFocus()}else nav.getChildAt(0).requestFocus()
  }
- private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()};stage.animate().translationX(if(like)-root.width*.25f else root.width*.25f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
+ private fun advance(like:Boolean){if(busy)return;busy=true;if(like){val s=(saved.getStringSet("liked",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("liked",s).apply()}else{val s=(saved.getStringSet("skipped",emptySet())?:emptySet()).toMutableSet();s.add(titles[index]);saved.edit().putStringSet("skipped",s).apply()};stage.animate().translationX(if(like)-root.width*.25f else root.width*.25f).alpha(0f).setDuration(if(like)400L else 200L).withEndAction{index=(index+1)%titles.size;busy=false;render()}.start()}
 }
